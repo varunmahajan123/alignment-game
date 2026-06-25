@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="On the Dot — a precision alignment game for leadership workshops">
+<title>On the Dot</title>
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   COLOR SYSTEM — edit these custom properties to re-skin the entire game.
+   All colors flow from here; no magic numbers buried in the code.
+   ═══════════════════════════════════════════════════════════════════════ */
+:root {
+  --bg: #0c0e16;
+  --bg-subtle: #121520;
+  --glass: rgba(160, 180, 220, 0.07);
+  --glass-border: rgba(160, 180, 220, 0.18);
+  --glass-glow: rgba(120, 160, 255, 0.08);
+  --accent-hour: #e8a840;
+  --accent-hour-glow: rgba(232, 168, 64, 0.55);
+  --accent-minute: #38bdf8;
+  --accent-minute-glow: rgba(56, 189, 248, 0.55);
+  --accent-success: #4ade80;
+  --accent-success-glow: rgba(74, 222, 128, 0.6);
+  --text-primary: rgba(240, 244, 255, 0.92);
+  --text-muted: rgba(180, 190, 210, 0.5);
+  --text-dim: rgba(140, 150, 170, 0.35);
+  --ring-track: rgba(100, 120, 160, 0.08);
+  --ring-fill: rgba(74, 222, 128, 0.5);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   RESET & BASE
+   ═══════════════════════════════════════════════════════════════════════ */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   LAYOUT CONTAINER
+   ═══════════════════════════════════════════════════════════════════════ */
+#game-container {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: env(safe-area-inset-top, 12px) env(safe-area-inset-right, 12px)
+           env(safe-area-inset-bottom, 12px) env(safe-area-inset-left, 12px);
+  gap: clamp(8px, 2vh, 20px);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   HUD
+   ═══════════════════════════════════════════════════════════════════════ */
+#hud {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 4vw, 40px);
+  font-size: clamp(11px, 2.5vw, 14px);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  min-height: 24px;
+  flex-shrink: 0;
+}
+#hud .hud-value {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   CLOCK WRAPPER
+   ═══════════════════════════════════════════════════════════════════════ */
+#clock-wrapper {
+  position: relative;
+  width: min(82vw, 60vh, 480px);
+  height: min(82vw, 60vh, 480px);
+  flex-shrink: 0;
+}
+
+#clock-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 0 40px var(--glass-glow));
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   INTERACTION LAYER — invisible overlay that catches all pointer events
+   ═══════════════════════════════════════════════════════════════════════ */
+#interaction-layer {
+  position: absolute;
+  inset: -20%;
+  z-index: 10;
+  touch-action: none;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   BOTTOM CONTROLS
+   ═══════════════════════════════════════════════════════════════════════ */
+#controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(6px, 1.5vh, 14px);
+  flex-shrink: 0;
+}
+
+#hint-label {
+  font-size: clamp(10px, 2.2vw, 13px);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  min-height: 18px;
+  transition: color 0.3s ease;
+}
+#hint-label.hour { color: var(--accent-hour); opacity: 0.7; }
+#hint-label.minute { color: var(--accent-minute); opacity: 0.7; }
+
+.btn {
+  background: rgba(160, 180, 220, 0.06);
+  border: 1px solid var(--glass-border);
+  color: var(--text-primary);
+  font-size: clamp(12px, 2.6vw, 15px);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: clamp(10px, 2vh, 14px) clamp(24px, 5vw, 40px);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+.btn:hover, .btn:focus-visible {
+  background: rgba(160, 180, 220, 0.12);
+  border-color: rgba(160, 180, 220, 0.3);
+}
+.btn:active { transform: scale(0.96); }
+
+.btn-primary {
+  background: rgba(74, 222, 128, 0.12);
+  border-color: rgba(74, 222, 128, 0.3);
+}
+.btn-primary:hover, .btn-primary:focus-visible {
+  background: rgba(74, 222, 128, 0.2);
+  border-color: rgba(74, 222, 128, 0.45);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   INTRO OVERLAY
+   ═══════════════════════════════════════════════════════════════════════ */
+#intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px clamp(20px, 6vw, 60px);
+  background: rgba(8, 10, 18, 0.82);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition: opacity 0.5s ease, visibility 0.5s ease;
+}
+#intro-overlay.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+#intro-overlay h1 {
+  font-size: clamp(22px, 5.5vw, 36px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  margin-bottom: clamp(8px, 2vh, 16px);
+  color: var(--text-primary);
+}
+#intro-overlay .hook {
+  font-size: clamp(14px, 3.2vw, 19px);
+  font-weight: 400;
+  color: var(--text-muted);
+  line-height: 1.5;
+  max-width: 340px;
+  margin-bottom: clamp(4px, 1vh, 8px);
+}
+#intro-overlay .subhead {
+  font-size: clamp(12px, 2.6vw, 15px);
+  font-weight: 400;
+  color: var(--text-dim);
+  line-height: 1.5;
+  max-width: 300px;
+  margin-bottom: clamp(20px, 4vh, 36px);
+}
+#intro-overlay .btn { font-size: clamp(14px, 3vw, 17px); }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   WIN OVERLAY
+   ═══════════════════════════════════════════════════════════════════════ */
+#win-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px clamp(20px, 6vw, 60px);
+  background: rgba(8, 10, 18, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.6s ease, visibility 0.6s ease;
+}
+#win-overlay.visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+#win-overlay h2 {
+  font-size: clamp(20px, 5vw, 32px);
+  font-weight: 700;
+  color: var(--accent-success);
+  margin-bottom: clamp(4px, 1vh, 8px);
+}
+#win-overlay .win-stats {
+  font-size: clamp(12px, 2.6vw, 15px);
+  color: var(--text-muted);
+  margin-bottom: clamp(8px, 2vh, 16px);
+  font-variant-numeric: tabular-nums;
+}
+#win-overlay .win-stats span {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+#win-overlay .win-quote {
+  font-size: clamp(13px, 3vw, 17px);
+  font-weight: 400;
+  font-style: italic;
+  color: var(--text-primary);
+  max-width: 320px;
+  line-height: 1.55;
+  margin-bottom: clamp(20px, 4vh, 36px);
+  opacity: 0.85;
+}
+#win-overlay .btn { margin-top: 4px; }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   PARTICLE CANVAS
+   ═══════════════════════════════════════════════════════════════════════ */
+#particle-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  pointer-events: none;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   A11Y — screen reader announcements
+   ═══════════════════════════════════════════════════════════════════════ */
+#sr-announce {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     ACCESSIBILITY LIVE REGION
+     ═══════════════════════════════════════════════════════════════════════ -->
+<div id="sr-announce" aria-live="assertive" aria-atomic="true"></div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     GAME CONTAINER
+     ═══════════════════════════════════════════════════════════════════════ -->
+<div id="game-container">
+
+  <!-- HUD -->
+  <div id="hud">
+    <div>Time <span class="hud-value" id="hud-time">00:00.0</span></div>
+    <div>Attempts <span class="hud-value" id="hud-attempts">0</span></div>
+    <div id="hud-persist" style="opacity:0.45">Rounds <span class="hud-value" id="hud-rounds">0</span> · Solved <span class="hud-value" id="hud-solved">0</span></div>
+  </div>
+
+  <!-- CLOCK -->
+  <div id="clock-wrapper">
+    <svg id="clock-svg" viewBox="0 0 500 500" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <!-- Glassmorphism filter for clock face -->
+        <filter id="glass-shadow" x="-20%" y="-20%" width="140%" height="140%">
+          <feDropShadow dx="0" dy="0" stdDeviation="18" flood-color="rgba(100,140,255,0.12)" />
+        </filter>
+        <!-- Glow filters for hands -->
+        <filter id="glow-hour" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
+          <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <filter id="glow-minute" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
+          <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <filter id="glow-success" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur" />
+          <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+
+      <!-- Clock face background -->
+      <circle cx="250" cy="250" r="230" fill="var(--glass)" stroke="var(--glass-border)"
+              stroke-width="1.2" filter="url(#glass-shadow)" />
+
+      <!-- Tick marks group — generated in JS -->
+      <g id="ticks"></g>
+
+      <!-- Hold-progress ring (track + fill) -->
+      <circle id="hold-track" cx="250" cy="250" r="234" fill="none"
+              stroke="var(--ring-track)" stroke-width="3" />
+      <circle id="hold-ring" cx="250" cy="250" r="234" fill="none"
+              stroke="var(--ring-fill)" stroke-width="3"
+              stroke-dasharray="1470.27" stroke-dashoffset="1470.27"
+              stroke-linecap="round"
+              transform="rotate(-90 250 250)"
+              style="transition: stroke 0.15s ease;" />
+
+      <!-- Target line (dashed) -->
+      <line id="target-line" x1="250" y1="250" x2="250" y2="26"
+            stroke="var(--text-dim)" stroke-width="2" stroke-dasharray="6 6"
+            stroke-linecap="round" />
+
+      <!-- Center dot (beneath hands) -->
+      <circle cx="250" cy="250" r="8" fill="var(--bg)" stroke="var(--glass-border)" stroke-width="1.5" />
+
+      <!-- Selection ring (pulsing indicator at pivot) -->
+      <circle id="select-ring" cx="250" cy="250" r="14" fill="none"
+              stroke="var(--accent-hour)" stroke-width="2" opacity="0.6">
+        <animate attributeName="r" values="12;16;12" dur="1.6s" repeatCount="indefinite" />
+        <animate attributeName="opacity" values="0.6;0.25;0.6" dur="1.6s" repeatCount="indefinite" />
+      </circle>
+
+      <!-- HOUR HAND -->
+      <g id="hour-hand-group" transform="rotate(0 250 250)">
+        <line class="hand-hit" x1="250" y1="250" x2="250" y2="130"
+              stroke="transparent" stroke-width="36" stroke-linecap="round" />
+        <line id="hour-hand" x1="250" y1="262" x2="250" y2="130"
+              stroke="var(--accent-hour)" stroke-width="8" stroke-linecap="round" />
+      </g>
+
+      <!-- MINUTE HAND -->
+      <g id="minute-hand-group" transform="rotate(0 250 250)">
+        <line class="hand-hit" x1="250" y1="250" x2="250" y2="60"
+              stroke="transparent" stroke-width="30" stroke-linecap="round" />
+        <line id="minute-hand" x1="250" y1="262" x2="250" y2="60"
+              stroke="var(--accent-minute)" stroke-width="5" stroke-linecap="round" />
+      </g>
+
+      <!-- Center cap (on top of hands) -->
+      <circle cx="250" cy="250" r="5" fill="var(--bg-subtle)" stroke="var(--glass-border)" stroke-width="1" />
+    </svg>
+
+    <!-- Interaction overlay -->
+    <div id="interaction-layer"></div>
+  </div>
+
+  <!-- CONTROLS -->
+  <div id="controls">
+    <div id="hint-label" class="hour">Hour hand selected</div>
+    <button id="btn-new" class="btn" type="button">New Challenge</button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     INTRO OVERLAY
+     ═══════════════════════════════════════════════════════════════════════ -->
+<div id="intro-overlay">
+  <h1>On the Dot</h1>
+  <p class="hook">Two hands. One line.<br>Get them aligned — and keep them there.</p>
+  <p class="subhead">Drag each hand onto the target line. Get both there. Hold.</p>
+  <button id="btn-start" class="btn btn-primary" type="button">Start</button>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     WIN OVERLAY
+     ═══════════════════════════════════════════════════════════════════════ -->
+<div id="win-overlay">
+  <h2>Aligned.</h2>
+  <div class="win-stats">
+    <span id="win-time">00:00.0</span> &nbsp;·&nbsp; <span id="win-attempts">0</span> attempt(s)
+  </div>
+  <p class="win-quote" id="win-quote"></p>
+  <button id="btn-again" class="btn btn-primary" type="button">Play Again</button>
+</div>
+
+<!-- PARTICLE CANVAS -->
+<canvas id="particle-canvas"></canvas>
+
+<script>
+/*
+ ╔═══════════════════════════════════════════════════════════════════════════╗
+ ║  "ON THE DOT" — tunable precision-alignment game                       ║
+ ║  DIFFICULTY: NEAR-UNWINNABLE (workshop hardened)                        ║
+ ╠═══════════════════════════════════════════════════════════════════════════╣
+ ║                                                                         ║
+ ║  WHY IS THIS SO HARD?                                                   ║
+ ║  ────────────────────                                                   ║
+ ║  This is deliberately tuned so that in a full room of players, only     ║
+ ║  1–2 people will realistically succeed. The difficulty comes from:      ║
+ ║                                                                         ║
+ ║  1. HIGH SENSITIVITY (4.5×): tiny thumb movements cause large swings.  ║
+ ║  2. LOW DAMPING (0.08): hands feel floaty and overshoot constantly.    ║
+ ║  3. TIGHT TOLERANCE (1.2°): must be within ±1.2° to count as matched. ║
+ ║  4. LONG HOLD (3s): both hands must hold matched for 3 full seconds.   ║
+ ║  5. MICRO-JITTER: both hands drift slightly at all times — neither     ║
+ ║     hand ever truly rests, even when not being dragged. The player     ║
+ ║     must actively balance both hands continuously.                      ║
+ ║                                                                         ║
+ ║  TO MAKE IT EASIER for rehearsal/testing, try:                          ║
+ ║    • SENSITIVITY: 2.2 (less twitchy)                                   ║
+ ║    • DAMPING: 0.18 (less overshoot)                                    ║
+ ║    • TOLERANCE_DEG: 3 (wider match window)                             ║
+ ║    • HOLD_DURATION_MS: 1500 (shorter hold)                             ║
+ ║    • MICRO_JITTER_DEG_PER_SEC: 0 (no drift, hands stay put)            ║
+ ║                                                                         ║
+ ║  HOW IT WORKS                                                           ║
+ ║  ────────────                                                           ║
+ ║  • One hand is selected at a time. Tap a hand to switch selection.      ║
+ ║  • Drag anywhere on the clock face to rotate the selected hand.         ║
+ ║    Movement is based on angular DELTA of the pointer (not snap-to),     ║
+ ║    amplified by SENSITIVITY.                                            ║
+ ║  • Momentum: the displayed angle lerps toward a "target" angle that     ║
+ ║    accumulates drag deltas, creating overshoot during active drags.     ║
+ ║    On pointer-up, momentum stops dead — no continued spinning.          ║
+ ║  • MICRO-JITTER: a continuous random-walk wobble is applied to BOTH     ║
+ ║    hands every frame. This means the non-selected hand is NOT frozen    ║
+ ║    — it drifts, so the player must periodically switch and re-correct.  ║
+ ║    Set MICRO_JITTER_DEG_PER_SEC = 0 to disable completely.             ║
+ ║  • Both hands must simultaneously be within TOLERANCE_DEG of the        ║
+ ║    target line for HOLD_DURATION_MS to trigger a win.                   ║
+ ║                                                                         ║
+ ║  COLORS                                                                 ║
+ ║  ──────                                                                 ║
+ ║  Edit the CSS custom properties in the :root block above to re-skin     ║
+ ║  the entire game. Key variables:                                        ║
+ ║    --accent-hour   (hour hand color, default warm amber)                ║
+ ║    --accent-minute (minute hand color, default cool cyan)               ║
+ ║    --accent-success (win/hold color, default green)                     ║
+ ║    --bg            (background color)                                   ║
+ ║                                                                         ║
+ ╚═══════════════════════════════════════════════════════════════════════════╝
+*/
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TUNABLE CONSTANTS — change these to adjust difficulty.
+// All five values below are the ONLY knobs you need. Change them and reload.
+// ═══════════════════════════════════════════════════════════════════════════
+const SENSITIVITY = 4.5;       // Multiplier on raw drag-angle delta. Higher = twitchier, harder to fine-tune. (was 2.2)
+const DAMPING = 0.08;          // Easing factor toward target angle (0–1). Lower = floatier / more overshoot. (was 0.18)
+const TOLERANCE_DEG = 1.2;     // How close (in degrees) to targetAngle counts as "matched." (was 3)
+const HOLD_DURATION_MS = 3000; // How long (ms) both hands must stay matched together to win. (was 1500)
+const MICRO_JITTER_DEG_PER_SEC = 3.0; // Continuous random-walk drift applied to BOTH hands (degrees/sec). 0 = off. (new)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DERIVED / INTERNAL CONSTANTS
+// ═══════════════════════════════════════════════════════════════════════════
+const CX = 250, CY = 250;          // SVG center
+const HOLD_RING_CIRCUMFERENCE = 2 * Math.PI * 234; // matches SVG r=234
+const WIN_QUOTES = [
+  "Alignment isn't luck. It's attention, held.",
+  "One hand is easy. Both, together, is the job.",
+  "Precision under pressure. That's the whole game.",
+];
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DOM REFS
+// ═══════════════════════════════════════════════════════════════════════════
+const $ = (id) => document.getElementById(id);
+const clockSvg         = $('clock-svg');
+const interactionLayer = $('interaction-layer');
+const hourGroup        = $('hour-hand-group');
+const minuteGroup      = $('minute-hand-group');
+const hourHandEl       = $('hour-hand');
+const minuteHandEl     = $('minute-hand');
+const selectRing       = $('select-ring');
+const targetLine       = $('target-line');
+const holdRing         = $('hold-ring');
+const hudTime          = $('hud-time');
+const hudAttempts      = $('hud-attempts');
+const hintLabel        = $('hint-label');
+const btnNew           = $('btn-new');
+const btnStart         = $('btn-start');
+const btnAgain         = $('btn-again');
+const introOverlay     = $('intro-overlay');
+const winOverlay       = $('win-overlay');
+const winTimeEl        = $('win-time');
+const winAttemptsEl    = $('win-attempts');
+const winQuoteEl       = $('win-quote');
+const particleCanvas   = $('particle-canvas');
+const srAnnounce       = $('sr-announce');
+const ticksGroup       = $('ticks');
+const hudRounds        = $('hud-rounds');
+const hudSolved        = $('hud-solved');
+
+// ═══════════════════════════════════════════════════════════════════════════
+// GAME STATE
+// ═══════════════════════════════════════════════════════════════════════════
+let gameState = 'intro'; // 'intro' | 'playing' | 'won'
+let targetAngle = 0;     // degrees, 0 = 12 o'clock, clockwise
+let selectedHand = 'hour'; // 'hour' | 'minute'
+
+// Each hand has a displayed angle and a target angle (for momentum)
+let hourDisplayAngle = 0;
+let hourTargetAngle = 0;
+let minuteDisplayAngle = 0;
+let minuteTargetAngle = 0;
+
+// Drag state
+let isDragging = false;
+let lastPointerAngle = 0;
+
+// Matching state
+let hourMatched = false;
+let minuteMatched = false;
+let prevHourMatched = false;
+let prevMinuteMatched = false;
+
+// Hold timer
+let holdElapsedMs = 0;
+let holdEverStarted = false; // tracks if both were ever matched this "attempt window"
+
+// Scoring
+let attempts = 0;
+let roundStartTime = 0;
+let elapsedMs = 0;
+
+// Animation
+let lastFrameTime = 0;
+
+// Persistent stats (localStorage, device-local only)
+let totalRounds = 0;
+let totalWins = 0;
+try {
+  totalRounds = parseInt(localStorage.getItem('otd_rounds') || '0', 10);
+  totalWins = parseInt(localStorage.getItem('otd_wins') || '0', 10);
+} catch (_) {}
+
+function updatePersistHUD() {
+  hudRounds.textContent = totalRounds;
+  hudSolved.textContent = totalWins;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// GENERATE TICK MARKS
+// ═══════════════════════════════════════════════════════════════════════════
+(function generateTicks() {
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < 60; i++) {
+    const isHour = i % 5 === 0;
+    const angle = (i / 60) * 360;
+    const radians = (angle - 90) * (Math.PI / 180);
+    const innerR = isHour ? 200 : 210;
+    const outerR = 224;
+    const x1 = CX + innerR * Math.cos(radians);
+    const y1 = CY + innerR * Math.sin(radians);
+    const x2 = CX + outerR * Math.cos(radians);
+    const y2 = CY + outerR * Math.sin(radians);
+
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', x1);
+    line.setAttribute('y1', y1);
+    line.setAttribute('x2', x2);
+    line.setAttribute('y2', y2);
+    line.setAttribute('stroke', isHour ? 'rgba(200,210,230,0.5)' : 'rgba(160,175,200,0.18)');
+    line.setAttribute('stroke-width', isHour ? '2.5' : '1');
+    line.setAttribute('stroke-linecap', 'round');
+    frag.appendChild(line);
+  }
+  ticksGroup.appendChild(frag);
+})();
+
+// ═══════════════════════════════════════════════════════════════════════════
+// UTILITY FUNCTIONS
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Normalize angle to [0, 360) */
+function normAngle(a) {
+  a = a % 360;
+  return a < 0 ? a + 360 : a;
+}
+
+/** Shortest signed angular difference from a to b, in [-180, 180] */
+function angleDiff(a, b) {
+  let d = normAngle(b) - normAngle(a);
+  if (d > 180) d -= 360;
+  if (d < -180) d += 360;
+  return d;
+}
+
+/** Absolute shortest angular difference */
+function absAngleDiff(a, b) {
+  return Math.abs(angleDiff(a, b));
+}
+
+/** Convert pointer position to clock-degrees (0=12, clockwise) */
+function pointerToClockAngle(px, py) {
+  // Get SVG-space coords of the pointer
+  const rect = clockSvg.getBoundingClientRect();
+  const svgX = ((px - rect.left) / rect.width) * 500;
+  const svgY = ((py - rect.top) / rect.height) * 500;
+  // atan2 gives angle from positive X axis, counterclockwise
+  // We want angle from negative Y axis (12 o'clock), clockwise
+  const rad = Math.atan2(svgX - CX, -(svgY - CY));
+  let deg = rad * (180 / Math.PI);
+  return normAngle(deg);
+}
+
+/** Format milliseconds as mm:ss.t */
+function formatTime(ms) {
+  const totalSec = Math.floor(ms / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  const tenths = Math.floor((ms % 1000) / 100);
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+}
+
+/** Safe haptic vibration */
+function hapticTick(pattern) {
+  try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (_) {}
+}
+
+/** Announce to screen readers */
+function announce(msg) {
+  srAnnounce.textContent = '';
+  requestAnimationFrame(() => { srAnnounce.textContent = msg; });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TARGET ANGLE GENERATION
+// Design choice: we AVOID angles within 10° of the cardinal positions
+// (0/90/180/270) to prevent trivially easy 12/3/6/9 alignments.
+// ═══════════════════════════════════════════════════════════════════════════
+function randomTargetAngle() {
+  const cardinals = [0, 90, 180, 270];
+  let angle;
+  do {
+    angle = Math.random() * 360;
+  } while (cardinals.some(c => absAngleDiff(angle, c) < 12));
+  return angle;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// POSITION TARGET LINE
+// ═══════════════════════════════════════════════════════════════════════════
+function updateTargetLine() {
+  const rad = (targetAngle - 90) * (Math.PI / 180);
+  const ex = CX + 224 * Math.cos(rad);
+  const ey = CY + 224 * Math.sin(rad);
+  targetLine.setAttribute('x2', ex);
+  targetLine.setAttribute('y2', ey);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// VISUAL UPDATES
+// ═══════════════════════════════════════════════════════════════════════════
+function updateHandVisuals() {
+  hourGroup.setAttribute('transform', `rotate(${hourDisplayAngle} ${CX} ${CY})`);
+  minuteGroup.setAttribute('transform', `rotate(${minuteDisplayAngle} ${CX} ${CY})`);
+
+  // Selection indicator
+  selectRing.setAttribute('stroke',
+    selectedHand === 'hour' ? 'var(--accent-hour)' : 'var(--accent-minute)');
+
+  // Glow on matched hands
+  hourHandEl.setAttribute('filter', hourMatched ? 'url(#glow-hour)' : 'none');
+  minuteHandEl.setAttribute('filter', minuteMatched ? 'url(#glow-minute)' : 'none');
+
+  // Target line coloring
+  if (hourMatched && minuteMatched) {
+    targetLine.setAttribute('stroke', 'var(--accent-success)');
+    targetLine.setAttribute('stroke-width', '3');
+    targetLine.setAttribute('filter', 'url(#glow-success)');
+    targetLine.setAttribute('stroke-dasharray', 'none');
+  } else if (hourMatched || minuteMatched) {
+    targetLine.setAttribute('stroke', hourMatched ? 'var(--accent-hour)' : 'var(--accent-minute)');
+    targetLine.setAttribute('stroke-width', '2.5');
+    targetLine.setAttribute('filter', 'none');
+    targetLine.setAttribute('stroke-dasharray', '6 6');
+  } else {
+    targetLine.setAttribute('stroke', 'var(--text-dim)');
+    targetLine.setAttribute('stroke-width', '2');
+    targetLine.setAttribute('filter', 'none');
+    targetLine.setAttribute('stroke-dasharray', '6 6');
+  }
+
+  // Hold ring progress
+  const progress = Math.min(holdElapsedMs / HOLD_DURATION_MS, 1);
+  const offset = HOLD_RING_CIRCUMFERENCE * (1 - progress);
+  holdRing.setAttribute('stroke-dashoffset', offset);
+
+  if (progress > 0) {
+    holdRing.setAttribute('stroke', progress >= 1 ? 'var(--accent-success)' : 'var(--ring-fill)');
+  }
+
+  // Hint label
+  hintLabel.textContent = selectedHand === 'hour' ? 'Hour hand selected' : 'Minute hand selected';
+  hintLabel.className = selectedHand;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HIT TESTING — did the user tap on a hand?
+// ═══════════════════════════════════════════════════════════════════════════
+function hitTestHand(px, py) {
+  const rect = clockSvg.getBoundingClientRect();
+  const svgX = ((px - rect.left) / rect.width) * 500;
+  const svgY = ((py - rect.top) / rect.height) * 500;
+
+  // Check distance from each hand's line segment (center to tip)
+  // Hour hand: from center to (CX, 130), rotated by hourDisplayAngle
+  // Minute hand: from center to (CX, 60), rotated by minuteDisplayAngle
+  function distToHand(angle, tipY) {
+    const rad = (angle - 90) * (Math.PI / 180); // oh wait, the hand is drawn pointing up (negative Y in SVG)
+    // Actually the hand is drawn from (250,262) to (250,tipY) then rotated.
+    // The tip in world coords after rotation:
+    const rotRad = angle * (Math.PI / 180);
+    // Point on the hand at distance d from center, in rotated frame:
+    // The hand goes from center(250,250) toward 12-o'clock (250,tipY), then rotated
+    // In SVG coords, the hand line is vertical from (250,262) to (250,tipY)
+    // After rotation by `angle` degrees clockwise around (250,250):
+    // Direction vector from center = (0, -(250-tipY)) = (0, tipY-250)
+    // Rotated by angle: (sin(a)*(250-tipY), -cos(a)*(250-tipY)) + center
+    const len = CY - tipY; // distance from center to tip (positive)
+    const tipX = CX + Math.sin(rotRad) * len;
+    const tipYr = CY - Math.cos(rotRad) * len;
+
+    // Distance from point (svgX, svgY) to line segment (CX,CY)→(tipX,tipYr)
+    const dx = tipX - CX, dy = tipYr - CY;
+    const lenSq = dx * dx + dy * dy;
+    let t = ((svgX - CX) * dx + (svgY - CY) * dy) / lenSq;
+    t = Math.max(0, Math.min(1, t));
+    const projX = CX + t * dx;
+    const projY = CY + t * dy;
+    return Math.hypot(svgX - projX, svgY - projY);
+  }
+
+  const hourDist = distToHand(hourDisplayAngle, 130);
+  const minuteDist = distToHand(minuteDisplayAngle, 60);
+
+  const hitThreshold = 30; // SVG units
+
+  // Return the closest hand if within threshold
+  if (hourDist < hitThreshold && minuteDist < hitThreshold) {
+    return hourDist <= minuteDist ? 'hour' : 'minute';
+  }
+  if (hourDist < hitThreshold) return 'hour';
+  if (minuteDist < hitThreshold) return 'minute';
+  return null;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// POINTER EVENT HANDLERS
+// ═══════════════════════════════════════════════════════════════════════════
+function onPointerDown(e) {
+  if (gameState !== 'playing') return;
+  e.preventDefault();
+
+  const hitHand = hitTestHand(e.clientX, e.clientY);
+  if (hitHand && hitHand !== selectedHand) {
+    selectedHand = hitHand;
+    updateHandVisuals();
+  }
+
+  // Start dragging
+  isDragging = true;
+  lastPointerAngle = pointerToClockAngle(e.clientX, e.clientY);
+
+  // On drag start, sync target angle to display angle to kill any residual gap
+  if (selectedHand === 'hour') {
+    hourTargetAngle = hourDisplayAngle;
+  } else {
+    minuteTargetAngle = minuteDisplayAngle;
+  }
+
+  interactionLayer.setPointerCapture(e.pointerId);
+}
+
+function onPointerMove(e) {
+  if (!isDragging || gameState !== 'playing') return;
+  e.preventDefault();
+
+  const currentAngle = pointerToClockAngle(e.clientX, e.clientY);
+  const delta = angleDiff(lastPointerAngle, currentAngle);
+  lastPointerAngle = currentAngle;
+
+  // Apply amplified delta to the SELECTED hand's target angle
+  if (selectedHand === 'hour') {
+    hourTargetAngle = normAngle(hourTargetAngle + delta * SENSITIVITY);
+  } else {
+    minuteTargetAngle = normAngle(minuteTargetAngle + delta * SENSITIVITY);
+  }
+}
+
+function onPointerUp(e) {
+  if (!isDragging) return;
+  isDragging = false;
+
+  // On release: snap target to current display angle so momentum stops dead
+  if (selectedHand === 'hour') {
+    hourTargetAngle = hourDisplayAngle;
+  } else {
+    minuteTargetAngle = minuteDisplayAngle;
+  }
+
+  interactionLayer.releasePointerCapture(e.pointerId);
+}
+
+function onPointerCancel(e) {
+  onPointerUp(e);
+}
+
+interactionLayer.addEventListener('pointerdown', onPointerDown);
+interactionLayer.addEventListener('pointermove', onPointerMove);
+interactionLayer.addEventListener('pointerup', onPointerUp);
+interactionLayer.addEventListener('pointercancel', onPointerCancel);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// GAME LOOP
+// ═══════════════════════════════════════════════════════════════════════════
+function gameLoop(timestamp) {
+  requestAnimationFrame(gameLoop);
+
+  if (!lastFrameTime) { lastFrameTime = timestamp; return; }
+  const dt = Math.min(timestamp - lastFrameTime, 50); // cap delta to prevent spiral on tab-switch
+  lastFrameTime = timestamp;
+
+  if (gameState !== 'playing') return;
+
+  // ── Elapsed time ──
+  elapsedMs = timestamp - roundStartTime;
+  hudTime.textContent = formatTime(elapsedMs);
+
+  // ── Micro-jitter (random-walk drift on BOTH hands) ──
+  // This is the key mechanic that prevents "park and forget" — both hands
+  // continuously drift by a small random amount each frame, even when not
+  // being dragged. The player must actively balance both hands.
+  if (MICRO_JITTER_DEG_PER_SEC > 0) {
+    const jitterScale = MICRO_JITTER_DEG_PER_SEC * (dt / 1000);
+    // Random walk: each frame, nudge by a normally-distributed-ish random value.
+    // Using (Math.random() - 0.5) * 2 gives uniform in [-1, 1]; good enough.
+    const hourJitter = (Math.random() - 0.5) * 2 * jitterScale;
+    const minuteJitter = (Math.random() - 0.5) * 2 * jitterScale;
+    // Apply jitter to BOTH target AND display angles so the hand actually moves
+    // and doesn't get damped away instantly.
+    hourTargetAngle = normAngle(hourTargetAngle + hourJitter);
+    hourDisplayAngle = normAngle(hourDisplayAngle + hourJitter);
+    minuteTargetAngle = normAngle(minuteTargetAngle + minuteJitter);
+    minuteDisplayAngle = normAngle(minuteDisplayAngle + minuteJitter);
+  }
+
+  // ── Momentum / damping ──
+  // Lerp display angle toward target angle, only while dragging.
+  // When not dragging, target === display (snapped on pointer-up), so no movement.
+  // Use deltaTime-based lerp: display += (target - display) * (1 - (1-DAMPING)^(dt/16.67))
+  const lerpFactor = 1 - Math.pow(1 - DAMPING, dt / 16.667);
+
+  const hourDiff = angleDiff(hourDisplayAngle, hourTargetAngle);
+  if (Math.abs(hourDiff) > 0.01) {
+    hourDisplayAngle = normAngle(hourDisplayAngle + hourDiff * lerpFactor);
+  } else {
+    hourDisplayAngle = hourTargetAngle;
+  }
+
+  const minuteDiffVal = angleDiff(minuteDisplayAngle, minuteTargetAngle);
+  if (Math.abs(minuteDiffVal) > 0.01) {
+    minuteDisplayAngle = normAngle(minuteDisplayAngle + minuteDiffVal * lerpFactor);
+  } else {
+    minuteDisplayAngle = minuteTargetAngle;
+  }
+
+  // ── Match detection ──
+  prevHourMatched = hourMatched;
+  prevMinuteMatched = minuteMatched;
+  hourMatched = absAngleDiff(hourDisplayAngle, targetAngle) <= TOLERANCE_DEG;
+  minuteMatched = absAngleDiff(minuteDisplayAngle, targetAngle) <= TOLERANCE_DEG;
+
+  // Haptic feedback on transition into matched state
+  if (hourMatched && !prevHourMatched) { hapticTick(15); announce('Hour hand matched'); }
+  if (minuteMatched && !prevMinuteMatched) { hapticTick(15); announce('Minute hand matched'); }
+
+  // ── Hold timer ──
+  if (hourMatched && minuteMatched) {
+    if (!holdEverStarted) {
+      holdEverStarted = true;
+    }
+    holdElapsedMs += dt;
+
+    if (holdElapsedMs >= HOLD_DURATION_MS) {
+      triggerWin(timestamp);
+      return;
+    }
+  } else {
+    // If hold was in progress but broken, count an attempt
+    if (holdEverStarted && holdElapsedMs > 0) {
+      attempts++;
+      hudAttempts.textContent = attempts;
+    }
+    holdElapsedMs = 0;
+    holdEverStarted = false;
+  }
+
+  // ── Render ──
+  updateHandVisuals();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// WIN STATE
+// ═══════════════════════════════════════════════════════════════════════════
+function triggerWin(timestamp) {
+  gameState = 'won';
+  hapticTick([20, 50, 20, 50, 40]);
+  announce('Aligned! You win.');
+
+  // Freeze timer
+  elapsedMs = timestamp - roundStartTime;
+
+  // Display stats
+  winTimeEl.textContent = formatTime(elapsedMs);
+  winAttemptsEl.textContent = attempts;
+
+  // Persistent win counter
+  totalWins++;
+  try { localStorage.setItem('otd_wins', totalWins); } catch (_) {}
+  updatePersistHUD();
+
+  // Pick a quote
+  winQuoteEl.textContent = WIN_QUOTES[Math.floor(Math.random() * WIN_QUOTES.length)];
+
+  // Final visual state
+  holdRing.setAttribute('stroke-dashoffset', '0');
+  holdRing.setAttribute('stroke', 'var(--accent-success)');
+  updateHandVisuals();
+
+  // Particles
+  spawnParticles();
+
+  // Show win overlay after a brief beat
+  setTimeout(() => {
+    winOverlay.classList.add('visible');
+  }, 400);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PARTICLE SYSTEM (lightweight canvas burst)
+// ═══════════════════════════════════════════════════════════════════════════
+let particles = [];
+let particleAnimId = null;
+
+function spawnParticles() {
+  const canvas = particleCanvas;
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth * (window.devicePixelRatio || 1);
+  canvas.height = window.innerHeight * (window.devicePixelRatio || 1);
+  canvas.style.width = window.innerWidth + 'px';
+  canvas.style.height = window.innerHeight + 'px';
+  ctx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight / 2;
+  particles = [];
+
+  const colors = [
+    getComputedStyle(document.documentElement).getPropertyValue('--accent-hour').trim(),
+    getComputedStyle(document.documentElement).getPropertyValue('--accent-minute').trim(),
+    getComputedStyle(document.documentElement).getPropertyValue('--accent-success').trim(),
+    '#ffffff',
+  ];
+
+  for (let i = 0; i < 60; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1.5 + Math.random() * 4;
+    particles.push({
+      x: cx, y: cy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 1.5,
+      size: 2 + Math.random() * 4,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      life: 1,
+      decay: 0.008 + Math.random() * 0.012,
+    });
+  }
+
+  function animateParticles() {
+    ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    let alive = false;
+    for (const p of particles) {
+      if (p.life <= 0) continue;
+      alive = true;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.04; // gravity
+      p.life -= p.decay;
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if (alive) {
+      particleAnimId = requestAnimationFrame(animateParticles);
+    } else {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  if (particleAnimId) cancelAnimationFrame(particleAnimId);
+  animateParticles();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ROUND MANAGEMENT
+// ═══════════════════════════════════════════════════════════════════════════
+function startRound() {
+  gameState = 'playing';
+  targetAngle = randomTargetAngle();
+  updateTargetLine();
+
+  // Place hands at neutral positions, well away from the target
+  // Offset hour hand 120–180° from target, minute hand 200–260° from target
+  hourDisplayAngle = normAngle(targetAngle + 120 + Math.random() * 60);
+  hourTargetAngle = hourDisplayAngle;
+  minuteDisplayAngle = normAngle(targetAngle + 200 + Math.random() * 60);
+  minuteTargetAngle = minuteDisplayAngle;
+
+  selectedHand = 'hour';
+  isDragging = false;
+  hourMatched = false;
+  minuteMatched = false;
+  prevHourMatched = false;
+  prevMinuteMatched = false;
+  holdElapsedMs = 0;
+  holdEverStarted = false;
+  attempts = 0;
+  elapsedMs = 0;
+
+  hudTime.textContent = '00:00.0';
+  hudAttempts.textContent = '0';
+
+  holdRing.setAttribute('stroke-dashoffset', HOLD_RING_CIRCUMFERENCE);
+
+  // Persistent round counter
+  totalRounds++;
+  try { localStorage.setItem('otd_rounds', totalRounds); } catch (_) {}
+  updatePersistHUD();
+
+  // Dismiss overlays
+  introOverlay.classList.add('hidden');
+  winOverlay.classList.remove('visible');
+
+  // Clear particles
+  if (particleAnimId) cancelAnimationFrame(particleAnimId);
+  const ctx = particleCanvas.getContext('2d');
+  ctx.clearRect(0, 0, particleCanvas.width, particleCanvas.height);
+  particles = [];
+
+  updateHandVisuals();
+
+  // Set round start time on next rAF so elapsed starts from 0
+  roundStartTime = performance.now();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BUTTON HANDLERS
+// ═══════════════════════════════════════════════════════════════════════════
+btnStart.addEventListener('click', () => { startRound(); });
+btnNew.addEventListener('click', () => { startRound(); });
+btnAgain.addEventListener('click', () => { startRound(); });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════════════════
+// Set initial visual state (clock visible behind intro overlay)
+targetAngle = randomTargetAngle();
+updateTargetLine();
+hourDisplayAngle = normAngle(targetAngle + 135);
+hourTargetAngle = hourDisplayAngle;
+minuteDisplayAngle = normAngle(targetAngle + 225);
+minuteTargetAngle = minuteDisplayAngle;
+updateHandVisuals();
+updatePersistHUD();
+
+// Kick off the loop
+requestAnimationFrame(gameLoop);
+
+// Handle resize for particle canvas
+window.addEventListener('resize', () => {
+  if (particles.length > 0) {
+    particleCanvas.width = window.innerWidth * (window.devicePixelRatio || 1);
+    particleCanvas.height = window.innerHeight * (window.devicePixelRatio || 1);
+    particleCanvas.style.width = window.innerWidth + 'px';
+    particleCanvas.style.height = window.innerHeight + 'px';
+  }
+});
+</script>
+</body>
+</html>
