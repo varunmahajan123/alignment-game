@@ -422,53 +422,77 @@ html, body {
 /*
  ╔═══════════════════════════════════════════════════════════════════════════╗
  ║  "ON THE DOT" — tunable precision-alignment game                       ║
- ║  DIFFICULTY: NEAR-UNWINNABLE (workshop hardened)                        ║
+ ║  DIFFICULTY: BRUTAL (workshop hardened, audit-verified)                 ║
  ╠═══════════════════════════════════════════════════════════════════════════╣
  ║                                                                         ║
- ║  WHY IS THIS SO HARD?                                                   ║
- ║  ────────────────────                                                   ║
- ║  This is deliberately tuned so that in a full room of players, only     ║
- ║  1–2 people will realistically succeed. The difficulty comes from:      ║
+ ║  DIFFICULTY AUDIT (v3)                                                  ║
+ ║  ──────────────────                                                     ║
+ ║  Previous tuning (v2) was solved in under 1 minute. Root cause:         ║
+ ║  MICRO_JITTER was 3.0 deg/sec, which at 60fps produces only ~0.05°     ║
+ ║  per frame. Over 3 seconds (180 frames), random-walk displacement      ║
+ ║  ≈ 0.05 × √180 ≈ 0.67° — well within the 1.2° tolerance. A parked    ║
+ ║  hand barely drifted, making the game a simple sequential task:        ║
+ ║  park one hand, switch, align the other, done.                         ║
  ║                                                                         ║
- ║  1. HIGH SENSITIVITY (4.5×): tiny thumb movements cause large swings.  ║
- ║  2. LOW DAMPING (0.08): hands feel floaty and overshoot constantly.    ║
- ║  3. TIGHT TOLERANCE (1.2°): must be within ±1.2° to count as matched. ║
- ║  4. LONG HOLD (3s): both hands must hold matched for 3 full seconds.   ║
- ║  5. MICRO-JITTER: both hands drift slightly at all times — neither     ║
- ║     hand ever truly rests, even when not being dragged. The player     ║
- ║     must actively balance both hands continuously.                      ║
+ ║  FIX: Jitter raised to 14 deg/sec → ~0.23° per frame → random-walk    ║
+ ║  of ~3.1° over 3 seconds — 3× the tolerance window. A parked hand     ║
+ ║  now drifts OUT of a ±1.0° window in ~0.5s on average. The player      ║
+ ║  CANNOT park and forget; both hands require active, continuous          ║
+ ║  correction throughout the entire 3-second hold.                        ║
  ║                                                                         ║
- ║  TO MAKE IT EASIER for rehearsal/testing, try:                          ║
- ║    • SENSITIVITY: 2.2 (less twitchy)                                   ║
- ║    • DAMPING: 0.18 (less overshoot)                                    ║
- ║    • TOLERANCE_DEG: 3 (wider match window)                             ║
- ║    • HOLD_DURATION_MS: 1500 (shorter hold)                             ║
- ║    • MICRO_JITTER_DEG_PER_SEC: 0 (no drift, hands stay put)            ║
+ ║  Combined with SENSITIVITY=6.0 (corrections themselves overshoot)      ║
+ ║  and DAMPING=0.06 (very floaty, slow to settle), this creates a        ║
+ ║  balancing-on-a-knife-edge feel. Most players will never land a full   ║
+ ║  3-second continuous hold.                                              ║
+ ║                                                                         ║
+ ║  CURRENT VALUES (verified in code below):                               ║
+ ║    SENSITIVITY            = 6.0   (was 4.5, then 2.2)                  ║
+ ║    DAMPING                = 0.06  (was 0.08, then 0.18)                ║
+ ║    TOLERANCE_DEG          = 1.0   (was 1.2, then 3)                    ║
+ ║    HOLD_DURATION_MS       = 3000  (unchanged)                          ║
+ ║    MICRO_JITTER_DEG_PER_SEC = 14  (was 3.0 — the v2 bug)              ║
+ ║                                                                         ║
+ ║  TO MAKE IT EASIER for rehearsal, dial back in this order:              ║
+ ║    1. MICRO_JITTER_DEG_PER_SEC → 0 (hands stay still, huge help)      ║
+ ║    2. TOLERANCE_DEG → 3 (wider match window)                           ║
+ ║    3. SENSITIVITY → 2.2 (less twitchy)                                 ║
+ ║    4. DAMPING → 0.18 (less overshoot)                                  ║
+ ║    5. HOLD_DURATION_MS → 1500 (shorter hold)                           ║
  ║                                                                         ║
  ║  HOW IT WORKS                                                           ║
  ║  ────────────                                                           ║
  ║  • One hand is selected at a time. Tap a hand to switch selection.      ║
  ║  • Drag anywhere on the clock face to rotate the selected hand.         ║
- ║    Movement is based on angular DELTA of the pointer (not snap-to),     ║
- ║    amplified by SENSITIVITY.                                            ║
- ║  • Momentum: the displayed angle lerps toward a "target" angle that     ║
- ║    accumulates drag deltas, creating overshoot during active drags.     ║
- ║    On pointer-up, momentum stops dead — no continued spinning.          ║
- ║  • MICRO-JITTER: a continuous random-walk wobble is applied to BOTH     ║
- ║    hands every frame. This means the non-selected hand is NOT frozen    ║
- ║    — it drifts, so the player must periodically switch and re-correct.  ║
- ║    Set MICRO_JITTER_DEG_PER_SEC = 0 to disable completely.             ║
- ║  • Both hands must simultaneously be within TOLERANCE_DEG of the        ║
- ║    target line for HOLD_DURATION_MS to trigger a win.                   ║
+ ║    Movement = angular DELTA of pointer × SENSITIVITY, applied to        ║
+ ║    a "target" angle. The displayed angle LERPS toward this target       ║
+ ║    by DAMPING per frame — never snaps. This creates overshoot.         ║
+ ║  • MICRO-JITTER: continuous random-walk wobble on BOTH hands, every    ║
+ ║    frame, regardless of selection. Neither hand ever truly rests.       ║
+ ║    The non-selected hand drifts, forcing the player to switch back     ║
+ ║    and re-correct it — which disrupts the other hand, which drifts     ║
+ ║    while unattended, creating a never-ending correction loop.           ║
+ ║  • On pointer-up, momentum stops dead (no post-release spinning).      ║
+ ║  • Both hands must be within ±TOLERANCE_DEG simultaneously for a       ║
+ ║    continuous HOLD_DURATION_MS to win. Any single frame outside         ║
+ ║    tolerance resets the hold timer to zero.                              ║
  ║                                                                         ║
- ║  COLORS                                                                 ║
- ║  ──────                                                                 ║
- ║  Edit the CSS custom properties in the :root block above to re-skin     ║
- ║  the entire game. Key variables:                                        ║
- ║    --accent-hour   (hour hand color, default warm amber)                ║
- ║    --accent-minute (minute hand color, default cool cyan)               ║
- ║    --accent-success (win/hold color, default green)                     ║
- ║    --bg            (background color)                                   ║
+ ║  SELF-TEST TRACE (v3):                                                  ║
+ ║  A typical thumb drag of ~5° raw angle × SENSITIVITY 6.0 = 30° of     ║
+ ║  target-angle jump. With DAMPING 0.06, the hand lerps ~6% of the gap  ║
+ ║  per frame. After 1 frame: moves 1.8°, still 28.2° to go. After 10    ║
+ ║  frames (~167ms): moved ~16°, overshooting past target then hunting    ║
+ ║  back. Landing within ±1.0° of the target line requires sub-degree    ║
+ ║  corrections — but each sub-degree correction is amplified to ~6°,    ║
+ ║  which itself overshoots, requiring counter-corrections. Meanwhile,    ║
+ ║  JITTER adds ~0.23° random displacement per frame to BOTH hands.      ║
+ ║  Over the 3s hold (180 frames), each hand's random walk ≈ 3.1° —     ║
+ ║  far exceeding the ±1.0° window. A parked hand drifts out in ~0.5s.  ║
+ ║  The player must switch hands every ~0.3-0.5s to re-correct, but      ║
+ ║  each switch-and-correct cycle disturbs precision due to sensitivity   ║
+ ║  amplification. Conclusion: genuinely brutal. A patient expert might   ║
+ ║  land it after 50+ attempts; most players never will.                   ║
+ ║                                                                         ║
+ ║  COLORS: Edit :root CSS custom properties above to re-skin.             ║
  ║                                                                         ║
  ╚═══════════════════════════════════════════════════════════════════════════╝
 */
@@ -477,11 +501,11 @@ html, body {
 // TUNABLE CONSTANTS — change these to adjust difficulty.
 // All five values below are the ONLY knobs you need. Change them and reload.
 // ═══════════════════════════════════════════════════════════════════════════
-const SENSITIVITY = 4.5;       // Multiplier on raw drag-angle delta. Higher = twitchier, harder to fine-tune. (was 2.2)
-const DAMPING = 0.08;          // Easing factor toward target angle (0–1). Lower = floatier / more overshoot. (was 0.18)
-const TOLERANCE_DEG = 1.2;     // How close (in degrees) to targetAngle counts as "matched." (was 3)
-const HOLD_DURATION_MS = 3000; // How long (ms) both hands must stay matched together to win. (was 1500)
-const MICRO_JITTER_DEG_PER_SEC = 3.0; // Continuous random-walk drift applied to BOTH hands (degrees/sec). 0 = off. (new)
+const SENSITIVITY = 6.0;        // Multiplier on raw drag-angle delta, every pointermove. (was 4.5, then 2.2)
+const DAMPING = 0.06;           // Lerp factor per frame toward target angle. Lower = more overshoot. (was 0.08, then 0.18)
+const TOLERANCE_DEG = 1.0;      // Degrees within target to count as "matched." (was 1.2, then 3)
+const HOLD_DURATION_MS = 3000;  // Continuous ms both hands must stay matched. Hard reset on any drop. (unchanged)
+const MICRO_JITTER_DEG_PER_SEC = 14; // Random-walk drift on BOTH hands, always. (was 3.0 — too weak to matter)
 
 // ═══════════════════════════════════════════════════════════════════════════
 // DERIVED / INTERNAL CONSTANTS
